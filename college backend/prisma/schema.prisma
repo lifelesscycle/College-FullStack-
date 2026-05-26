@@ -1,0 +1,244 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model College {
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  name            String
+  shortName       String?
+  description     String?       @db.Text
+  logoUrl         String?
+  bannerUrl       String?
+  establishedYear Int?
+
+  // Location
+  city            String
+  state           String
+  country         String        @default("India")
+  address         String?
+  pincode         String?
+  latitude        Float?
+  longitude       Float?
+
+  // Categorisation
+  collegeType     CollegeType
+  ownership       OwnershipType
+  approvedBy      String[]      // ["UGC", "AICTE", "MCI"]
+
+  // Rankings & Ratings
+  nirfRank        Int?
+  overallRating   Float         @default(0)
+  ratingCount     Int           @default(0)
+
+  // Fees (annual, INR)
+  minFee          Int?
+  maxFee          Int?
+
+  // Relations
+  courses         Course[]
+  placements      Placement[]
+  reviews         Review[]
+  savedBy         SavedCollege[]
+
+  // QA
+  questions       Question[]
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([state])
+  @@index([collegeType])
+  @@index([nirfRank])
+  @@index([overallRating])
+}
+
+model Course {
+  id            String     @id @default(cuid())
+  collegeId     String
+  college       College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  name          String
+  degree        DegreeType
+  duration      Int        // years
+  annualFee     Int
+  totalSeats    Int?
+  examAccepted  String[]   // ["JEE Main", "JEE Advanced"]
+  minRank       Int?
+  maxRank       Int?
+  createdAt     DateTime   @default(now())
+
+  @@index([collegeId])
+  @@index([degree])
+}
+
+model Placement {
+  id              String   @id @default(cuid())
+  collegeId       String
+  college         College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  year            Int
+  avgPackage      Int      // LPA * 100000
+  highestPackage  Int
+  placementRate   Float    // 0.0 - 1.0
+  topRecruiters   String[]
+  createdAt       DateTime @default(now())
+
+  @@index([collegeId])
+  @@index([year])
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  collegeId   String
+  college     College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  rating      Int      // 1-5
+  title       String
+  body        String   @db.Text
+  pros        String?
+  cons        String?
+  batch       Int?     // graduation year
+  course      String?
+  helpful     Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([collegeId])
+  @@index([userId])
+  @@index([rating])
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  image         String?
+  emailVerified DateTime?
+  password      String?        // hashed, for credentials provider
+  savedColleges SavedCollege[]
+  reviews       Review[]
+  questions     Question[]
+  answers       Answer[]
+  accounts      Account[]
+  sessions      Session[]
+  createdAt     DateTime       @default(now())
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model SavedCollege {
+  id        String   @id @default(cuid())
+  userId    String
+  collegeId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college   College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, collegeId])
+  @@index([userId])
+}
+
+model Question {
+  id        String   @id @default(cuid())
+  collegeId String?
+  college   College? @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  body      String   @db.Text
+  tags      String[]
+  views     Int      @default(0)
+  answers   Answer[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([collegeId])
+  @@index([userId])
+}
+
+model Answer {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  body       String   @db.Text
+  isAccepted Boolean  @default(false)
+  upvotes    Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([questionId])
+  @@index([userId])
+}
+
+enum CollegeType {
+  ENGINEERING
+  MEDICAL
+  MANAGEMENT
+  LAW
+  ARTS
+  SCIENCE
+  COMMERCE
+  DESIGN
+  HOTEL_MANAGEMENT
+}
+
+enum OwnershipType {
+  GOVERNMENT
+  PRIVATE
+  DEEMED_UNIVERSITY
+}
+
+enum DegreeType {
+  B_TECH
+  M_TECH
+  MBA
+  MBBS
+  BDS
+  MD
+  MCA
+  BCA
+  B_SC
+  M_SC
+  B_COM
+  LLB
+  BA
+  MA
+}
